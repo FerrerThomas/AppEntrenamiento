@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Button from '../../components/ui/Button';
-import { Dumbbell, Search, Info, Check, GripVertical, Trash2, Plus, Upload, X, Camera, Pencil } from 'lucide-react';
+import { Dumbbell, Search, Info, Check, GripVertical, Trash2, Plus, Upload, X, Camera, Pencil, ChevronUp, ChevronDown } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAppStore } from '../../store/useAppStore';
 import ExerciseLibraryModal from '../../components/workouts/ExerciseLibraryModal';
@@ -293,6 +293,92 @@ export default function WorkoutCreator() {
     setShowExerciseModal(false);
   };
 
+  // Estados y métodos para Reordenar Ejercicios (Drag & Drop + Touch + Flechas)
+  const [draggedIndex, setDraggedIndex] = useState(null);
+  const [dragOverIndex, setDragOverIndex] = useState(null);
+  const touchStartY = useRef(null);
+  const touchStartIndex = useRef(null);
+
+  const handleMoveExercise = (index, direction) => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= selectedExercises.length) return;
+
+    const reordered = [...selectedExercises];
+    const [movedItem] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, movedItem);
+    setSelectedExercises(reordered);
+  };
+
+  const handleDragStart = (e, index) => {
+    setDraggedIndex(index);
+    e.dataTransfer.effectAllowed = 'move';
+    try {
+      e.dataTransfer.setData('text/plain', index.toString());
+    } catch (err) { }
+  };
+
+  const handleDragOver = (e, index) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverIndex !== index) {
+      setDragOverIndex(index);
+    }
+  };
+
+  const handleDrop = (e, dropIndex) => {
+    e.preventDefault();
+    if (draggedIndex === null || draggedIndex === dropIndex) {
+      setDraggedIndex(null);
+      setDragOverIndex(null);
+      return;
+    }
+
+    const reordered = [...selectedExercises];
+    const [movedItem] = reordered.splice(draggedIndex, 1);
+    reordered.splice(dropIndex, 0, movedItem);
+
+    setSelectedExercises(reordered);
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
+  const handleTouchStart = (e, index) => {
+    touchStartIndex.current = index;
+    touchStartY.current = e.touches[0].clientY;
+    setDraggedIndex(index);
+  };
+
+  const handleTouchMove = (e) => {
+    if (touchStartIndex.current === null) return;
+    const touch = e.touches[0];
+    const element = document.elementFromPoint(touch.clientX, touch.clientY);
+    const card = element?.closest('[data-exercise-index]');
+    if (card) {
+      const overIdx = parseInt(card.getAttribute('data-exercise-index'), 10);
+      if (!isNaN(overIdx) && overIdx !== dragOverIndex) {
+        setDragOverIndex(overIdx);
+      }
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (touchStartIndex.current !== null && dragOverIndex !== null && touchStartIndex.current !== dragOverIndex) {
+      const reordered = [...selectedExercises];
+      const [movedItem] = reordered.splice(touchStartIndex.current, 1);
+      reordered.splice(dragOverIndex, 0, movedItem);
+      setSelectedExercises(reordered);
+    }
+    touchStartIndex.current = null;
+    touchStartY.current = null;
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
   const handleRemoveExercise = (index) => {
     setSelectedExercises(selectedExercises.filter((_, i) => i !== index));
   };
@@ -464,12 +550,57 @@ export default function WorkoutCreator() {
 
         <div className="space-y-4 mb-6">
           {selectedExercises.map((exercise, exerciseIndex) => (
-            <div key={exercise.id || exerciseIndex} className="bg-[#1c1c1e] rounded-2xl p-4 border border-surface-2">
+            <div
+              key={exercise.id || exerciseIndex}
+              data-exercise-index={exerciseIndex}
+              draggable={true}
+              onDragStart={(e) => handleDragStart(e, exerciseIndex)}
+              onDragOver={(e) => handleDragOver(e, exerciseIndex)}
+              onDrop={(e) => handleDrop(e, exerciseIndex)}
+              onDragEnd={handleDragEnd}
+              className={`bg-[#1c1c1e] rounded-2xl p-4 border transition-all duration-200 ${
+                draggedIndex === exerciseIndex
+                  ? 'opacity-40 scale-[0.98] border-dashed border-primary shadow-inner'
+                  : dragOverIndex === exerciseIndex
+                    ? 'border-primary bg-[#222226] shadow-[0_0_18px_rgba(204,255,0,0.25)]'
+                    : 'border-surface-2 hover:border-gray-600'
+              }`}
+            >
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center space-x-3 min-w-0 flex-1">
-                  <div className="cursor-grab text-gray-500 shrink-0">
-                    <GripVertical size={20} />
+                  {/* Grip Handle + Flechas para subir/bajar */}
+                  <div className="flex flex-col items-center justify-center shrink-0 space-y-0.5">
+                    <button
+                      type="button"
+                      disabled={exerciseIndex === 0}
+                      onClick={() => handleMoveExercise(exerciseIndex, 'up')}
+                      className="text-gray-500 hover:text-primary disabled:opacity-15 p-0.5 transition-colors"
+                      title="Mover arriba"
+                    >
+                      <ChevronUp size={15} />
+                    </button>
+
+                    <div
+                      className="cursor-grab active:cursor-grabbing text-gray-400 hover:text-primary p-1 touch-none"
+                      onTouchStart={(e) => handleTouchStart(e, exerciseIndex)}
+                      onTouchMove={handleTouchMove}
+                      onTouchEnd={handleTouchEnd}
+                      title="Mantén presionado para arrastrar y cambiar orden"
+                    >
+                      <GripVertical size={18} />
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={exerciseIndex === selectedExercises.length - 1}
+                      onClick={() => handleMoveExercise(exerciseIndex, 'down')}
+                      className="text-gray-500 hover:text-primary disabled:opacity-15 p-0.5 transition-colors"
+                      title="Mover abajo"
+                    >
+                      <ChevronDown size={15} />
+                    </button>
                   </div>
+
                   {exercise.gif_url ? (
                     <img src={exercise.gif_url} alt={exercise.name} className="w-12 h-12 rounded-full object-cover bg-white shrink-0" />
                   ) : (
@@ -478,8 +609,13 @@ export default function WorkoutCreator() {
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-semibold text-primary text-[17px] truncate">{exercise.name}</h3>
-                    <p className="text-xs text-gray-400 truncate">{exercise.muscle_group || 'General'}</p>
+                    <div className="flex items-center space-x-2">
+                      <span className="text-[11px] font-black text-primary bg-primary/10 px-1.5 py-0.5 rounded-md border border-primary/20">
+                        #{exerciseIndex + 1}
+                      </span>
+                      <h3 className="font-semibold text-white text-[16px] truncate">{exercise.name}</h3>
+                    </div>
+                    <p className="text-xs text-gray-400 truncate mt-0.5">{exercise.muscle_group || 'General'}</p>
                   </div>
                 </div>
 

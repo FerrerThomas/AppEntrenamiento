@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, Check, MoreVertical, Timer, Activity, Trash2, Plus, Dumbbell } from 'lucide-react';
+import { ChevronDown, ChevronUp, Check, MoreVertical, Timer, Activity, Trash2, Plus, Dumbbell, GripVertical } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { supabase } from '../../lib/supabase';
 import ExerciseLibraryModal from '../../components/workouts/ExerciseLibraryModal';
@@ -24,6 +24,12 @@ export default function ActiveWorkout() {
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showAddExerciseModal, setShowAddExerciseModal] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+
+  // Reordering state
+  const [draggedIndex, setDraggedIndex] = useState(null);
+  const [dragOverIndex, setDragOverIndex] = useState(null);
+  const touchStartY = useRef(null);
+  const touchStartIndex = useRef(null);
 
   const [toast, setToast] = useState(null);
 
@@ -259,6 +265,104 @@ export default function ActiveWorkout() {
     setShowAddExerciseModal(false);
   };
 
+  // Reordenar Ejercicios en Entrenamiento Activo
+  const handleMoveExercise = (index, direction) => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= exercises.length) return;
+
+    const reordered = [...exercises];
+    const [movedItem] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, movedItem);
+
+    const updatedWorkout = { ...activeWorkout, routine_exercises: reordered };
+    useAppStore.setState({ activeWorkout: updatedWorkout });
+    try {
+      localStorage.setItem('ftraining_active_workout', JSON.stringify(updatedWorkout));
+    } catch (e) {
+      console.error('Error saving reordered workout to localStorage:', e);
+    }
+  };
+
+  const handleDragStart = (e, index) => {
+    setDraggedIndex(index);
+    e.dataTransfer.effectAllowed = 'move';
+    try {
+      e.dataTransfer.setData('text/plain', index.toString());
+    } catch (err) { }
+  };
+
+  const handleDragOver = (e, index) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverIndex !== index) {
+      setDragOverIndex(index);
+    }
+  };
+
+  const handleDrop = (e, dropIndex) => {
+    e.preventDefault();
+    if (draggedIndex === null || draggedIndex === dropIndex) {
+      setDraggedIndex(null);
+      setDragOverIndex(null);
+      return;
+    }
+
+    const reordered = [...exercises];
+    const [movedItem] = reordered.splice(draggedIndex, 1);
+    reordered.splice(dropIndex, 0, movedItem);
+
+    const updatedWorkout = { ...activeWorkout, routine_exercises: reordered };
+    useAppStore.setState({ activeWorkout: updatedWorkout });
+    try {
+      localStorage.setItem('ftraining_active_workout', JSON.stringify(updatedWorkout));
+    } catch (e) { }
+
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
+  const handleTouchStart = (e, index) => {
+    touchStartIndex.current = index;
+    touchStartY.current = e.touches[0].clientY;
+    setDraggedIndex(index);
+  };
+
+  const handleTouchMove = (e) => {
+    if (touchStartIndex.current === null) return;
+    const touch = e.touches[0];
+    const element = document.elementFromPoint(touch.clientX, touch.clientY);
+    const card = element?.closest('[data-active-exercise-index]');
+    if (card) {
+      const overIdx = parseInt(card.getAttribute('data-active-exercise-index'), 10);
+      if (!isNaN(overIdx) && overIdx !== dragOverIndex) {
+        setDragOverIndex(overIdx);
+      }
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (touchStartIndex.current !== null && dragOverIndex !== null && touchStartIndex.current !== dragOverIndex) {
+      const reordered = [...exercises];
+      const [movedItem] = reordered.splice(touchStartIndex.current, 1);
+      reordered.splice(dragOverIndex, 0, movedItem);
+
+      const updatedWorkout = { ...activeWorkout, routine_exercises: reordered };
+      useAppStore.setState({ activeWorkout: updatedWorkout });
+      try {
+        localStorage.setItem('ftraining_active_workout', JSON.stringify(updatedWorkout));
+      } catch (e) { }
+    }
+    touchStartIndex.current = null;
+    touchStartY.current = null;
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
   const showToast = (title, message, imgUrl) => {
     setToast({ title, message, imgUrl });
     setTimeout(() => setToast(null), 4000);
@@ -477,26 +581,75 @@ export default function ActiveWorkout() {
           const exSets = setsData[rx.id] || [];
 
           return (
-            <div key={rx.id} className="bg-[#1c1c1e] rounded-2xl p-4">
+            <div
+              key={rx.id}
+              data-active-exercise-index={exIndex}
+              draggable={true}
+              onDragStart={(e) => handleDragStart(e, exIndex)}
+              onDragOver={(e) => handleDragOver(e, exIndex)}
+              onDrop={(e) => handleDrop(e, exIndex)}
+              onDragEnd={handleDragEnd}
+              className={`bg-[#1c1c1e] rounded-2xl p-4 border transition-all duration-200 ${
+                draggedIndex === exIndex
+                  ? 'opacity-40 scale-[0.98] border-dashed border-primary shadow-inner'
+                  : dragOverIndex === exIndex
+                    ? 'border-primary bg-[#222226] shadow-[0_0_18px_rgba(204,255,0,0.25)]'
+                    : 'border-transparent hover:border-surface-2'
+              }`}
+            >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
+                  <div className="flex items-center space-x-3 min-w-0 flex-1">
+                    {/* Controles de Reordenar (Flechas + Grip) */}
+                    <div className="flex flex-col items-center justify-center shrink-0 space-y-0.5">
+                      <button
+                        type="button"
+                        disabled={exIndex === 0}
+                        onClick={() => handleMoveExercise(exIndex, 'up')}
+                        className="text-gray-500 hover:text-primary disabled:opacity-15 p-0.5 transition-colors"
+                        title="Mover arriba"
+                      >
+                        <ChevronUp size={15} />
+                      </button>
+
+                      <div
+                        className="cursor-grab active:cursor-grabbing text-gray-400 hover:text-primary p-0.5 touch-none"
+                        onTouchStart={(e) => handleTouchStart(e, exIndex)}
+                        onTouchMove={handleTouchMove}
+                        onTouchEnd={handleTouchEnd}
+                        title="Mantén presionado para arrastrar y cambiar orden"
+                      >
+                        <GripVertical size={17} />
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={exIndex === exercises.length - 1}
+                        onClick={() => handleMoveExercise(exIndex, 'down')}
+                        className="text-gray-500 hover:text-primary disabled:opacity-15 p-0.5 transition-colors"
+                        title="Mover abajo"
+                      >
+                        <ChevronDown size={15} />
+                      </button>
+                    </div>
+
                     {rx.exercises?.gif_url ? (
-                      <img src={rx.exercises.gif_url} alt={rx.exercises.name} className="w-12 h-12 rounded-full object-cover bg-white" />
+                      <img src={rx.exercises.gif_url} alt={rx.exercises.name} className="w-12 h-12 rounded-full object-cover bg-white shrink-0" />
                     ) : (
-                      <div className="w-12 h-12 rounded-full bg-surface-2 flex items-center justify-center text-gray-400">
+                      <div className="w-12 h-12 rounded-full bg-surface-2 flex items-center justify-center text-gray-400 shrink-0">
                         <Activity size={24} />
                       </div>
                     )}
-                    <div>
-                      <h3 className="font-bold text-primary text-[17px]">{rx.exercises?.name}</h3>
-                      <p className="text-xs text-gray-400">{rx.exercises?.muscle_group}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center space-x-2">
+                        <span className="text-[11px] font-black text-primary bg-primary/10 px-1.5 py-0.5 rounded-md border border-primary/20">
+                          #{exIndex + 1}
+                        </span>
+                        <h3 className="font-bold text-white text-[16px] truncate">{rx.exercises?.name}</h3>
+                      </div>
+                      <p className="text-xs text-gray-400 truncate mt-0.5">{rx.exercises?.muscle_group || 'General'}</p>
                     </div>
                   </div>
-
-                  <button className="text-gray-400 hover:text-white p-1">
-                    <MoreVertical size={20} />
-                  </button>
                 </div>
 
                 <p className="text-gray-500 text-sm mb-3">Agregar notas aquí...</p>
