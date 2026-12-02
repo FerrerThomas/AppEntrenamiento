@@ -1,16 +1,39 @@
-# React + Vite
+# 🏋️ FTraining
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Es una app para anotar lo que entrenás en el gym, pero con un toque de competencia: cada kilo que levantás suma, vas subiendo de rango y te podés comparar con tus amigos y con la gente de tu gimnasio.
 
-Currently, two official plugins are available:
+👉 **Probala acá:** https://app-entrenamiento-iota.vercel.app (se puede instalar en el celu como una app)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## ¿Qué se puede hacer?
 
-## React Compiler
+- **Armar tus rutinas** con una biblioteca de ejercicios y editarlas cuando quieras.
+- **Registrar el entreno en vivo**: vas cargando series, peso y repes mientras entrenás. Si se te cierra la app, el borrador se recupera solo.
+- **Ver tu progreso**: récords personales, 1RM estimado, sesiones hechas y kilos totales.
+- **Subir de rango**: según los kilos que vas acumulando pasás por Hierro 🛡️, Bronce 🥉, Plata 🥈, Oro 🥇, Platino, Diamante y Elite.
+- **Rankings** con filtros, por ejemplo para ver quién mueve más volumen en tu gimnasio.
+- **Comunidad**: seguís a otros atletas, ves sus perfiles y lo que van entrenando.
+- **Perfil** con foto, bio, gimnasio e Instagram.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Al registrarte hay un onboarding corto donde cargás tu peso, tus datos y el gimnasio donde entrenás.
 
-## Expanding the Oxlint configuration
+## ¿Con qué está hecho?
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+- **React + Vite**, con **Tailwind** para los estilos y **Framer Motion** para las animaciones
+- **Supabase** para el login (mail o Google) y la base de datos
+- **Zustand** para manejar el estado
+- **PWA**, así se instala en el celu
+- Deploy en **Vercel**
+
+## Correrla en tu compu
+
+```bash
+npm install
+npm run dev
+```
+
+Necesitás un archivo `.env` con los datos de tu proyecto de Supabase:
+
+```
+VITE_SUPABASE_URL=...
+VITE_SUPABASE_ANON_KEY=...
+```
